@@ -7,7 +7,7 @@ namespace UltimateEditor;
 public static class GenerationWorkerClient
 {
     public static string? WorkerPathOverride { get; set; }
-    public static (PKM Pokemon, string Method, uint? Seed) Generate(Route route, ITrainerInfo tr, GenerationSettings settings, CancellationToken token)
+    public static (PKM Pokemon, string Method, ulong? Seed) Generate(Route route, ITrainerInfo tr, GenerationSettings settings, CancellationToken token)
     {
         settings.Validate();
         string folder = Path.GetDirectoryName(typeof(GenerationWorkerClient).Assembly.Location)!;
@@ -16,6 +16,9 @@ public static class GenerationWorkerClient
             Path.GetFullPath(Path.Combine(folder, "..", "UltimateEditor.Generator", "UltimateEditor.Generator.exe"))];
         string worker = WorkerPathOverride ?? candidates.FirstOrDefault(File.Exists) ?? candidates[0];
         if (!File.Exists(worker)) throw new FileNotFoundException("생성 검색기가 없습니다. ultimate_editor/dist/UltimateEditor.Generator 폴더를 유지하거나 검색기 폴더를 DLL 옆에 함께 설치하세요.", worker);
+        var workerCore = Path.Combine(Path.GetDirectoryName(worker)!, "PKHeX.Core.dll");
+        if (!File.Exists(workerCore) || System.Reflection.AssemblyName.GetAssemblyName(workerCore).Version != typeof(PKM).Assembly.GetName().Version)
+            throw new InvalidOperationException("생성 검색기의 PKHeX.Core가 없거나 현재 PKHeX와 버전이 다릅니다. 플러그인과 생성 검색기를 함께 설치하세요.");
         var request = new GenerationRequest(route, new(route.Version, tr.OT, tr.TID16, tr.SID16, tr.Gender, tr.Language,
             tr is IRegionOriginReadOnly geo ? geo.Country : null,
             tr is IRegionOriginReadOnly geo2 ? geo2.Region : null,

@@ -37,7 +37,13 @@ internal static class GenerationDialog
             MinDate = new DateTime(2000, 1, 1), MaxDate = new DateTime(2099, 12, 31),
             Value = (initial.MetDate ?? DateOnly.FromDateTime(DateTime.Today)).ToDateTime(TimeOnly.MinValue) };
         metDate.Checked = initial.MetDate is not null; layout.Controls.Add(metDate); layout.SetFlowBreak(metDate, true);
-        var explanation = new Label { Text = "개체값 순서: HP / 공격 / 방어 / 특수공격 / 특수방어 / 스피드", AutoSize = true, Padding = new Padding(0, 12, 0, 6) };
+        string guarantee = "";
+        if (single is { Method: nameof(EncounterStatic9) } && EncounterCatalog.GetTemplate(single) is EncounterStatic9 sv)
+            guarantee = "\n" + Static9Constraints.Describe(sv);
+        else if (single is { Method: nameof(EncounterStatic8) } &&
+            EncounterCatalog.GetTemplate(single) is IFlawlessIVCount template && template is not IFixedIVSet { IVs.IsSpecified: true })
+            guarantee = template.FlawlessIVCount == 0 ? "  ·  V 보장 없음" : $"  ·  최소 {template.FlawlessIVCount}V 보장";
+        var explanation = new Label { Text = "개체값 순서: HP / 공격 / 방어 / 특수공격 / 특수방어 / 스피드" + guarantee, AutoSize = true, Padding = new Padding(0, 12, 0, 6) };
         layout.Controls.Add(explanation); layout.SetFlowBreak(explanation, true);
         var ivs = new List<ComboBox>();
         foreach (int iv in initial.IVs) ivs.Add(Choice("", ["무관", "Z(0)", "V(31)"], iv switch { 0 => 1, 31 => 2, _ => 0 }, 88));

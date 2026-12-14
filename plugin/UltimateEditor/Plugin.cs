@@ -28,6 +28,10 @@ public sealed class Plugin : IPlugin
         try
         {
             if (window is { IsDisposed: false }) { window.Activate(); return; }
+            var core = typeof(SaveFile).Assembly.GetName();
+            var expected = typeof(Plugin).Assembly.GetReferencedAssemblies().Single(a => a.Name == core.Name).Version;
+            if (core.Version != expected)
+                throw new InvalidOperationException($"현재 PKHeX.Core 버전은 {core.Version}이고 이 플러그인은 {expected}용입니다. 현재 PKHeX에 맞는 Ultimate Editor와 생성 검색기를 함께 설치하세요.");
             var save = SaveFileEditor.SAV;
             var candidates = GameProfile.ResolveCandidates(save.Version);
             var version = candidates.Length == 1 ? candidates[0] : ChooseVersion(candidates);
@@ -235,15 +239,17 @@ public sealed class Plugin : IPlugin
                         if (!ReferenceEquals(SaveFileEditor.SAV, save) || !InjectionPlan.Fingerprint(save).SequenceEqual(previewFingerprint))
                             throw new InvalidOperationException("미리보기 중 열린 세이브가 변경됐습니다. 창을 닫고 새 미리보기를 만드세요.");
                         var requested = options.ToDictionary(p => p.Key, p => EffectiveSettings(p.Value));
-                        foreach (var entry in requested) generationOptions[entry.Key] = entry.Value;
                         return InjectionDialogs.Prepare(owner, token => InjectionPlan.Prepare(save, version, chosen, trainerData, startBox,
                             token, snapshot, reviewConfirmed, tradeLevels, linkedTrainerData, requested, continueOnFailure: true));
                     }, commonDate.Checked ? DateOnly.FromDateTime(commonDateInput.Value) : null);
-                    foreach (DataGridViewRow row in selectedGrid!.Rows)
-                        if (generationOptions.TryGetValue(row.Cells["Id"].Value!.ToString()!, out var options)) row.Cells["생성조건"].Value = options.Summary;
                     if (confirmed is null) return;
                     plan = confirmed;
                     plan.Commit(SaveFileEditor.SAV);
+                    // A cancelled preview or a failed row must not silently become a future search filter.
+                    foreach (var slot in plan.Slots)
+                        if (slot.Settings is { } options) generationOptions[slot.Route.Id] = options;
+                    foreach (DataGridViewRow row in selectedGrid!.Rows)
+                        if (generationOptions.TryGetValue(row.Cells["Id"].Value!.ToString()!, out var options)) row.Cells["생성조건"].Value = EffectiveSettings(options).Summary;
                     lastPlan = plan; undo.Enabled = true;
                     SaveFileEditor.ReloadSlots();
                     checkedRoutes.ExceptWith(plan.Slots.Select(s => s.Route.Id));

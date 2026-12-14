@@ -31,4 +31,4 @@ public sealed record GenerationSettings(int Shiny = -1, int Nature = -1, int Abi
 }
 
 public sealed record GenerationRequest(Route Route, TrainerProfile Trainer, GenerationSettings Settings);
-public sealed record GenerationReply(string EntityType = "", string Data = "", string Method = "", uint? Seed = null, string? Error = null);
+public sealed record GenerationReply(string EntityType = "", string Data = "", string Method = "", ulong? Seed = null, string? Error = null);

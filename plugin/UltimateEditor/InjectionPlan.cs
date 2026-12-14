@@ -3,7 +3,7 @@ using PKHeX.Core;
 
 namespace UltimateEditor;
 
-public sealed record PlannedSlot(Route Route, int Box, int Slot, PKM Pokemon, GenerationSettings? Settings = null, string Generator = "PKHeX 기본", uint? Seed = null);
+public sealed record PlannedSlot(Route Route, int Box, int Slot, PKM Pokemon, GenerationSettings? Settings = null, string Generator = "PKHeX 기본", ulong? Seed = null);
 public sealed record GenerationFailure(Route Route, GenerationSettings Settings, string Message);
 
 // Plans only modify private clones. Live writes happen in Commit, after a stale-state check.
@@ -38,50 +38,7 @@ public sealed class InjectionPlan
     public static byte[] Fingerprint(SaveFile save) => SHA256.HashData(CloneSave(save).Write().ToArray()
         .Concat(new[] { (byte)save.Version, (byte)save.Context }).ToArray());
 
-    public static IReadOnlyList<int> EmptySlots(SaveFile save, int startBox)
-    {
-        if (save.BoxCount <= 0 || save.BoxSlotCount <= 0) throw new InvalidOperationException("박스 저장 공간이 없습니다.");
-        if (startBox < 0 || startBox >= save.BoxCount) throw new ArgumentOutOfRangeException(nameof(startBox));
-        var canonical = new HashSet<int>();
-        for (int i = save.NextOpenBoxSlot(); i >= 0; i = save.NextOpenBoxSlot(i)) canonical.Add(i);
-        var result = new List<int>();
-        var blank = save.BlankPKM;
-        byte[]? modernBlank = null;
-        if (save is SAV9SV or SAV9ZA)
-        {
-            modernBlank = new byte[save.SIZE_PARTY];
-            blank.WriteEncryptedDataParty(modernBlank);
-        }
-        for (int offset = 0; offset < save.BoxCount; offset++)
-        {
-            int box = (startBox + offset) % save.BoxCount;
-            for (int slot = 0; slot < save.BoxSlotCount; slot++)
-            {
-                int index = box * save.BoxSlotCount + slot;
-                if (save.IsBoxSlotLocked(index) || save.IsBoxSlotOverwriteProtected(index)) continue;
-                if (modernBlank is not null)
-                {
-                    // SV/ZA decrypt box records unconditionally. All-zero raw
-                    // empty slots therefore do not decode to all-zero PKM data.
-                    ReadOnlySpan<byte> storage = save is SAV9SV sv ? sv.BoxInfo.Data : ((SAV9ZA)save).BoxInfo.Data;
-                    // ZA appends 0x40 bytes of slot metadata. Its DLC present
-                    // flag is 1 even for empty records; it is not Pokemon data.
-                    // The native slot writer preserves this metadata in place.
-                    var raw = storage.Slice(save.GetBoxSlotOffset(index), save.SIZE_PARTY);
-                    if (raw.IndexOfAnyExcept((byte)0) < 0 || raw.SequenceEqual(modernBlank)) result.Add(index);
-                    continue;
-                }
-                if (!canonical.Contains(index)) continue;
-                var pk = save.GetBoxSlotAtIndex(index);
-                if (pk.Species != 0 || pk.IsEgg) continue;
-                var data = pk.Data[..pk.SIZE_STORED];
-                // Be conservative: unexplained bytes in an apparently empty slot are preserved.
-                if (data.IndexOfAnyExcept((byte)0) >= 0 && !data.SequenceEqual(blank.Data[..blank.SIZE_STORED])) continue;
-                result.Add(index);
-            }
-        }
-        return result;
-    }
+    public static IReadOnlyList<int> EmptySlots(SaveFile save, int startBox) => BoxSlotScanner.Find(save, startBox);
 
     public static InjectionPlan Prepare(SaveFile live, GameVersion baseVersion, IReadOnlyList<Route> routes,
         IReadOnlyDictionary<GameVersion, TrainerProfile> trainers, int startBox, CancellationToken token = default,
@@ -147,7 +104,7 @@ public sealed class InjectionPlan
                 if (tradeLevel < route.MinLevel || tradeLevel > route.MaxLevel) throw new ArgumentException("교환 레벨이 허용 범위 밖입니다.");
             }
             settings.Validate();
-            string generator = "PKHeX 기본"; uint? generationSeed = null;
+            string generator = "PKHeX 기본"; ulong? generationSeed = null;
             PKM? accepted = null;
             string failure = "생성 실패";
             for (int attempt = 0; attempt < 3; attempt++)
@@ -200,7 +157,10 @@ public sealed class InjectionPlan
             if (accepted is null) throw new InvalidOperationException($"{route.Species} ({route.Version}) 적법성 검사 실패:\n{failure}");
             int index = empty[slots.Count];
             var candidateSave = CloneSave(staged);
-            candidateSave.SetBoxSlotAtIndex(accepted, index, new(EntityImportOption.Disable, EntityImportOption.Enable, EntityImportOption.Enable));
+            // AdaptToSaveFile already ran before legality validation. Apply normal
+            // slot conditioning, checksum, dex and records without adapting twice.
+            var import = EntityImportSettings.All.Without(EntityImportFlags.Adapt);
+            candidateSave.SetBoxSlotAtIndex(accepted, index, import);
             var stored = candidateSave.GetBoxSlotAtIndex(index);
             Validate(stored, route, settings, allowUndatedPreview);
             staged = candidateSave;
@@ -225,7 +185,9 @@ public sealed class InjectionPlan
         return new(live, original, staged, slots, failures);
     }
 
-    private static byte[] SlotBytes(PKM pk) => pk.Data[..pk.SIZE_STORED].ToArray()
+    // GB records keep trainer and nickname bytes outside the body. SIZE_STORED
+    // includes the list header and both strings, so it cannot index Data.
+    private static byte[] SlotBytes(PKM pk) => pk.Data[..Math.Min(pk.Data.Length, pk.SIZE_STORED)].ToArray()
         .Concat(pk.NicknameTrash.ToArray()).Concat(pk.OriginalTrainerTrash.ToArray()).ToArray();
     private static void Validate(PKM pk, Route route, GenerationSettings? settings = null, bool allowUndatedPreview = false)
     {

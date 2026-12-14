@@ -34,6 +34,18 @@ public static class GenerationEngine
         };
         if (encounter is DataMysteryGift gift) DistributionCatalog.CheckLanguage(gift, trainer.Language);
 
+        if (encounter is EncounterStatic9 sv && Static9SeedSearch.Supports(sv) && settings.IVs.Count(v => v == 31) >= 3)
+        {
+            if (settings.Ability > 0)
+                throw new ArgumentException("이 고정 포획 경로에서는 일반 특성 1로만 생성됩니다.");
+            var pk = sv.ConvertToPKM(info, EncounterCriteria.Unrestricted);
+            CheckTrainer(pk, sv, route, info);
+            ulong seed = Static9SeedSearch.Apply(sv, pk, settings);
+            if (!IsLegal(pk))
+                throw new ArgumentException("SV 고정 포획 시드에서 생성한 개체가 적법성 검사를 통과하지 못했습니다.");
+            return Reply(pk, "SV 고정 포획 IV 역산", seed);
+        }
+
         // The upstream random Method H converter filters shininess before the
         // first nature match. A real encounter stops at that match, shiny or not.
         // Search whole encounters instead, with the worker enforcing the deadline.
@@ -81,7 +93,8 @@ public static class GenerationEngine
         }
         // Only Gen5 random wild/static encounters use the dedicated correlated
         // shiny-PID constructor. Fixed events/raids/GC keep native generation.
-        var criteria = settings.Criteria;
+        var criteria = encounter is EncounterStatic9 script
+            ? Static9Constraints.Criteria(script, settings) : settings.Criteria;
         if (encounter.Generation == 5 && settings.Shiny == 1 && encounter.Shiny == Shiny.Random &&
             encounter is EncounterSlot5 or EncounterStatic5)
             return GenerateShiny5(encounter, route, info, settings);
@@ -94,6 +107,7 @@ public static class GenerationEngine
         // Random-PID Gen5 cards do not accept a shiny criterion. Keep sampling
         // their native generator, with the existing worker deadline/cancellation.
         int attempts = encounter is PGF { PID: 0, PIDType: 1 } && settings.Shiny == 1 ? int.MaxValue : 32;
+        PKM? rejected = null;
         for (int i = 0; i < attempts; i++)
         {
             var pk = encounter.ConvertToPKM(info, criteria);
@@ -105,9 +119,13 @@ public static class GenerationEngine
                 if (correlation.Type is PIDType.CXD or PIDType.CXDAnti)
                     pk.RefreshAbility(PokeFinderRng.GameCubeAbility(correlation.OriginSeed));
             }
-            if (settings.Matches(pk) && IsLegal(pk)) return Reply(pk, "PKHeX 경로별 RNG", null);
+            if (!settings.Matches(pk)) continue;
+            if (IsLegal(pk)) return Reply(pk, "PKHeX 경로별 RNG", null);
+            rejected = pk;
         }
-        throw new ArgumentException("이 입수 경로의 고정값 또는 RNG 제약으로 지정 조건을 만족하지 못했습니다. 조건은 임의로 완화하지 않았습니다.");
+        if (rejected is not null)
+            throw new ArgumentException("요청 조건과 일치했지만 적법성 또는 조우 프레임 검사를 통과하지 못했습니다. " + Analyze(rejected).Report());
+        throw new ArgumentException($"검색 {attempts}회 안에 일치하는 개체를 찾지 못했습니다. 요청 조건은 {settings.Summary}입니다.");
     }
     private static void CheckTrainer(PKM pk, IEncounterable encounter, Route route, ITrainerInfo trainer)
     {
@@ -171,10 +189,14 @@ public static class GenerationEngine
     }
     private static bool IsLegal(PKM pk)
     {
+        var analysis = Analyze(pk);
+        return analysis.Valid && analysis.Info.FrameMatches && analysis.Info.PIDIVMatches;
+    }
+    private static LegalityAnalysis Analyze(PKM pk)
+    {
         var native = pk switch { CK3 ck => (PKM)ck.ConvertToPK3(), XK3 xk => xk.ConvertToPK3(), _ => pk };
         native.RefreshChecksum();
-        var analysis = new LegalityAnalysis(native);
-        return analysis.Valid && analysis.Info.FrameMatches && analysis.Info.PIDIVMatches;
+        return new LegalityAnalysis(native);
     }
     private static void GenerateWild3(EncounterSlot3 encounter, PK3 pk, GenerationSettings settings)
     {
@@ -255,7 +277,7 @@ public static class GenerationEngine
             if (ivs[i] >= 0 && (packed >> shifts[i] & 31) != ivs[i]) return false;
         return true;
     }
-    private static GenerationReply Reply(PKM pk, string method, uint? seed)
+    private static GenerationReply Reply(PKM pk, string method, ulong? seed)
     {
         pk.RefreshChecksum();
         return new(pk.GetType().Name, Convert.ToBase64String(pk.Data), method, seed);

@@ -4,9 +4,5 @@
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <PKHeXSource Condition="'$(PKHeXSource)' == ''">../../vendor/pkhex/kwsch-PKHeX-bfe89c7</PKHeXSource>
   </PropertyGroup>
-  <ItemGroup>
-    <ProjectReference Include="$(PKHeXSource)/PKHeX.Core/PKHeX.Core.csproj" Private="false" />
-  </ItemGroup>
 </Project>

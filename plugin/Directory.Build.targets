@@ -1,0 +1,22 @@
+<Project>
+  <!-- Build the host plugin, worker and tests against the exact same Core.
+       The packaged copy also allows a clean checkout to build offline. -->
+  <PropertyGroup>
+    <CoreFile>$(MSBuildThisFileDirectory)../vendor/pkhex/26.12.02/PKHeX.Core.dll</CoreFile>
+    <CoreFile Condition="!Exists('$(CoreFile)')">$(MSBuildThisFileDirectory)../dist/generator-package/PKHeX.Core.dll</CoreFile>
+    <CoreHash>830DFC30FBC6724F657B0703066EC04680EDB5E992A3F88896FD6BD8D1BE01F9</CoreHash>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="PKHeX.Core">
+      <HintPath>$(CoreFile)</HintPath>
+      <Private Condition="'$(MSBuildProjectName)' == 'UltimateEditor'">false</Private>
+      <Private Condition="'$(MSBuildProjectName)' != 'UltimateEditor'">true</Private>
+    </Reference>
+  </ItemGroup>
+  <Target Name="CheckCoreVersion" BeforeTargets="ResolveAssemblyReferences">
+    <GetFileHash Files="$(CoreFile)" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="ActualCoreHash" />
+    </GetFileHash>
+    <Error Condition="'$(ActualCoreHash)' != '$(CoreHash)'" Text="Expected the PKHeX.Core.dll bundled with PKHeX 26.12.02. Check $(CoreFile)." />
+  </Target>
+</Project>

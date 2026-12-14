@@ -36,6 +36,7 @@ internal static class PreviewSearchDialog
         TextColumn("Seconds", "검색 초", true);
         TextColumn("Period", "배포 허용기간"); TextColumn("CardDate", "카드 기록일"); TextColumn("DateSource", "날짜 근거");
         TextColumn("SearchStatus", "검색 상태 / 실패 이유");
+        TextColumn("Fixed", "고정 포획 조건");
         var initialRows = initial.Slots.Select(s => (s.Route, Settings: s.Settings ?? new GenerationSettings(), Name: s.Pokemon.Nickname))
             .Concat(initial.Failures.Select(f => (f.Route, f.Settings, Name: GameInfo.Strings.specieslist[f.Route.Species])));
         foreach (var slot in initialRows)
@@ -45,6 +46,12 @@ internal static class PreviewSearchDialog
             int index = conditions.Rows.Add(slot.Route.Species, slot.Name, slot.Route.Version,
                 s.Gender, s.Shiny, s.Nature, s.MetDate?.ToString("yyyy-MM-dd") ?? "자동", s.HP, s.Attack, s.Defense, s.SpAttack, s.SpDefense, s.Speed, s.Ability, s.TimeoutSeconds, dates?.Period ?? "", dates?.CardDateText ?? "", dates?.Source ?? "");
             conditions.Rows[index].Tag = slot.Route;
+            if (slot.Route.Method == nameof(EncounterStatic9) && EncounterCatalog.GetTemplate(slot.Route) is EncounterStatic9 sv)
+            {
+                string fixedInfo = Static9Constraints.Describe(sv);
+                conditions.Rows[index].Cells["Fixed"].Value = fixedInfo;
+                conditions.Rows[index].Cells["Name"].ToolTipText = fixedInfo;
+            }
         }
         var results = new DataGridView { Dock = DockStyle.Fill, ReadOnly = true, AllowUserToAddRows = false,
             AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.DisplayedCells };
@@ -75,8 +82,9 @@ internal static class PreviewSearchDialog
         var apply = new Button { Text = "열린 세이브에 반영", AutoSize = true };
         var find = new Button { Text = "지정 조건으로 검색", AutoSize = true };
         var batch = new Button { Text = "선택 행 조건 일괄 설정", AutoSize = true };
+        var reset = new Button { Text = "선택 행 모두 무관 (날짜 유지)", AutoSize = true };
         buttons.Controls.Add(new Button { Text = "취소", DialogResult = DialogResult.Cancel });
-        buttons.Controls.Add(apply); buttons.Controls.Add(find); buttons.Controls.Add(batch);
+        buttons.Controls.Add(apply); buttons.Controls.Add(find); buttons.Controls.Add(batch); buttons.Controls.Add(reset);
         dialog.Controls.Add(buttons);
 
         void DisplayResults()
@@ -85,7 +93,7 @@ internal static class PreviewSearchDialog
             failures.Visible = failed.Count > 0;
             failures.DataSource = session.Plan.Failures.Select(f => new {
                 번호 = f.Route.Species, 이름 = GameInfo.Strings.specieslist[f.Route.Species], 게임 = f.Route.Version,
-                경로 = f.Route.Kind.ToString(), 실패이유 = f.Message }).ToArray();
+                경로 = f.Route.Kind.ToString(), 실패이유 = f.Message, 실제요청 = f.Settings.Summary }).ToArray();
             foreach (DataGridViewRow row in conditions.Rows)
             {
                 var route = (Route)row.Tag!;
@@ -189,6 +197,15 @@ internal static class PreviewSearchDialog
                 session.Accept(next, requested); DisplayResults();
             }
             catch (Exception ex) { MessageBox.Show(dialog, ex.Message, "검색 조건 확인", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+        };
+        reset.Click += (_, _) => {
+            if (!conditions.EndEdit() || conditions.SelectedRows.Count == 0) return;
+            foreach (DataGridViewRow row in conditions.SelectedRows)
+            {
+                foreach (string name in new[] { "Gender", "Shiny", "Nature", "Ability" }.Concat(ivColumns))
+                    row.Cells[name].Value = -1;
+            }
+            Invalidate();
         };
         batch.Click += (_, _) => {
             try

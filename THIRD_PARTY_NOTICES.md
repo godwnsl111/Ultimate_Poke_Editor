@@ -26,8 +26,8 @@ proof that the specified combination is mathematically impossible.
 
 # PKHeX
 
-The plugin and worker link to the existing pinned PKHeX.Core source, commit
-`bfe89c7` / release 26.10.18, under `vendor/pkhex/kwsch-PKHeX-bfe89c7`.
-Its license and corresponding source are in that directory and available from
-https://github.com/kwsch/PKHeX. The worker package includes PKHeX.Core.dll and
-the upstream license. The editor's C# source and project files are in `plugin/`.
+The plugin, worker and tests reference PKHeX.Core 26.12.02 from the local
+PKHeX release bundle. The worker package includes PKHeX.Core.dll and the
+upstream GPL license. PKHeX is maintained by kwsch and contributors.
+Source for this release is available at https://github.com/kwsch/PKHeX/tree/26.12.02.
+The editor's C# source and project files are in `plugin/`.

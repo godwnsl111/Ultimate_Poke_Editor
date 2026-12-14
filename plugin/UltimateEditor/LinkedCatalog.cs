@@ -25,7 +25,7 @@ public static class LinkedCatalog
     {
         if (!IsSupported(v)) return [];
         var entries = new List<(string Source, IEncounterable Encounter)>();
-        if (HasRadar(v)) entries.AddRange(Table("Encounters5DR", "Encounter_DreamRadar").Select(e => ("DreamRadar", e)));
+        if (HasRadar(v)) entries.AddRange(Table("Encounters5B2W2", "DreamRadar").Select(e => ("DreamRadar", e)));
         else
         {
             for (ushort species = 1; species <= 386; species++)

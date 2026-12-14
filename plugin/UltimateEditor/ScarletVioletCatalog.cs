@@ -3,8 +3,7 @@ using PKHeX.Core;
 
 namespace UltimateEditor;
 
-// PKHeX 26.10.18's Gen9/9a possible iterators fail to persist some states,
-// causing repeated entries. Read the same pinned tables without modifying host/vendor source.
+// Read the Gen9/9a tables directly to avoid repeated entries seen in 26.10.18.
 // Missing fields fail explicitly on incompatible PKHeX upgrades.
 internal static class ScarletVioletCatalog
 {
